@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BrieflyAI — Synthèse de Réunion</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & React-DOM CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <!-- Babel compiler pour lire React dans le navigateur -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- jsPDF pour générer le PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef } = React;
+
+    function BrieflyAIApp() {
+      const [isRecording, setIsRecording] = useState(false);
+      const [recordingTime, setRecordingTime] = useState(0);
+      const [isProcessing, setIsProcessing] = useState(false);
+      const [activeTab, setActiveTab] = useState('summary');
+      const [emailInput, setEmailInput] = useState('');
+      const [emailStatus, setEmailStatus] = useState(null);
+      const [hasResult, setHasResult] = useState(false);
+
+      const timerRef = useRef(null);
+
+      const resultData = {
+        title: "Réunion de Lancement Commercial & Stratégie Client",
+        date: new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }),
+        duration: "45 minutes",
+        participants: ["Junior Nwachukwu (Lead Dev)", "Équipe Produit", "Équipe Sales"],
+        summary: "La réunion a permis de valider la roadmap d'intégration du service. L'équipe a convenu de finaliser la transcription côté client avant d'attaquer la connexion des services d'emailing. Les discussions se sont concentrées sur l'optimisation de l'expérience utilisateur et la création d'exports PDF professionnels.",
+        actionItems: [
+          { id: 1, task: "Intégrer le module d'enregistrement audio native", assignee: "Junior Nwachukwu", priority: "Haute", dueDate: "05/08/2026" },
+          { id: 2, task: "Valider les modèles de documents d'export PDF", assignee: "Équipe Design", priority: "Moyenne", dueDate: "08/08/2026" },
+          { id: 3, task: "Configurer le service d'envoi d'emails automatiques", assignee: "Équipe Back", priority: "Basse", dueDate: "12/08/2026" }
+        ],
+        crmNote: `[MEETING NOTE - BrieflyAI]\n• Date: ${new Date().toISOString().split('T')[0]}\n• Type: Meeting Summary & Action Plan\n• Key Decisions: Validated frontend React workflow. Enabled audio capture & document exports.\n• Next Actions: Finalize email integration for client distribution.`
+      };
+
+      const startRecording = () => {
+        setIsRecording(true);
+        setRecordingTime(0);
+        timerRef.current = setInterval(() => {
+          setRecordingTime((prev) => prev + 1);
+        }, 1000);
+      };
+
+      const stopRecordingAndProcess = () => {
+        setIsRecording(false);
+        clearInterval(timerRef.current);
+        setIsProcessing(true);
+        setTimeout(() => {
+          setIsProcessing(false);
+          setHasResult(true);
+        }, 2000);
+      };
+
+      const formatTime = (seconds) => {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+      };
+
+      const exportToTXT = () => {
+        const content = `=== BRIEFLY AI - COMPTE-RENDU ===\nTitre : ${resultData.title}\nDate : ${resultData.date}\n\n1. RÉSUMÉ EXÉCUTIF\n${resultData.summary}\n\n2. PLAN D'ACTION\n${resultData.actionItems.map(i => `- [${i.priority}] ${i.task} (${i.assignee})`).join('\n')}\n\n3. NOTE CRM\n${resultData.crmNote}`;
+        const element = document.createElement("a");
+        const file = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        element.href = URL.createObjectURL(file);
+        element.download = "Compte-rendu_BrieflyAI.txt";
+        document.body.appendChild(element);
+        element.click();
+        document.body.removeChild(element);
+      };
+
+      const exportToPDF = () => {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        doc.setFillColor(26, 54, 93);
+        doc.rect(0, 0, 210, 30, 'F');
+        doc.setTextColor(255, 255, 255);
+        doc.setFontSize(18);
+        doc.text("BrieflyAI — Compte-Rendu Exécutif", 14, 20);
+
+        doc.setTextColor(45, 55, 72);
+        doc.setFontSize(10);
+        doc.text(`Sujet : ${resultData.title}`, 14, 40);
+        doc.text(`Date : ${resultData.date}`, 14, 46);
+
+        doc.setFontSize(14);
+        doc.setTextColor(26, 54, 93);
+        doc.text("1. Résumé Exécutif", 14, 60);
+        doc.setFontSize(10);
+        doc.setTextColor(45, 55, 72);
+        const splitSummary = doc.splitTextToSize(resultData.summary, 180);
+        doc.text(splitSummary, 14, 68);
+
+        doc.setFontSize(14);
+        doc.setTextColor(26, 54, 93);
+        doc.text("2. Plan d'Action", 14, 100);
+        let y = 110;
+        resultData.actionItems.forEach((item) => {
+          doc.setFontSize(10);
+          doc.setTextColor(0, 0, 0);
+          doc.text(`• ${item.task} (Resp: ${item.assignee})`, 14, y);
+          y += 10;
+        });
+
+        doc.save("Compte-Rendu_BrieflyAI.pdf");
+      };
+
+      const handleSendEmail = (e) => {
+        e.preventDefault();
+        if (!emailInput) return;
+        setEmailStatus('sending');
+        setTimeout(() => {
+          setEmailStatus('success');
+          setEmailInput('');
+          setTimeout(() => setEmailStatus(null), 4000);
+        }, 1200);
+      };
+
+      return (
+        <div className="min-h-screen">
+          <header className="bg-slate-900 text-white border-b border-slate-800">
+            <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center font-bold text-xl text-white">B</div>
+                <span className="text-xl font-bold">Briefly<span className="text-blue-400">AI</span></span>
+              </div>
+              <span className="text-xs bg-slate-800 text-slate-300 border border-slate-700 px-3 py-1 rounded-full font-medium">Démo Live</span>
+            </div>
+          </header>
+
+          <main className="max-w-4xl mx-auto px-6 py-10">
+            <div className="text-center mb-10">
+              <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 mb-3">Transformez vos réunions en comptes-rendus prêts à l'emploi</h1>
+              <p className="text-slate-600 max-w-xl mx-auto">Enregistrez votre voix ou importez un fichier audio pour générer instantanément la synthèse et le plan d'action.</p>
+            </div>
+
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 mb-8 text-center">
+              {!isRecording && !isProcessing && (
+                <div className="flex flex-col items-center">
+                  <button onClick={startRecording} className="w-20 h-20 bg-blue-600 hover:bg-blue-700 text-white rounded-full flex items-center justify-center shadow-lg transition-transform hover:scale-105 mb-4">
+                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+                  </button>
+                  <p className="font-semibold text-slate-800 mb-1">Cliquer pour lancer l'enregistrement</p>
+                  <p className="text-xs text-slate-400 mb-6">Micro requis — Essai gratuit</p>
+                  <label className="cursor-pointer text-sm font-medium text-blue-600 bg-blue-50 px-4 py-2 rounded-lg">
+                    Importer un fichier audio
+                    <input type="file" accept="audio/*" className="hidden" onChange={stopRecordingAndProcess} />
+                  </label>
+                </div>
+              )}
+
+              {isRecording && (
+                <div className="flex flex-col items-center py-4">
+                  <span className="text-red-500 font-bold mb-2 animate-pulse">● ENREGISTREMENT EN COURS</span>
+                  <div className="text-4xl font-mono font-bold text-slate-900 mb-6">{formatTime(recordingTime)}</div>
+                  <button onClick={stopRecordingAndProcess} className="bg-slate-900 text-white px-6 py-3 rounded-xl font-medium">Générer le Compte-Rendu</button>
+                </div>
+              )}
+
+              {isProcessing && (
+                <div className="flex flex-col items-center py-6">
+                  <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+                  <p className="font-bold text-slate-800">Analyse de l'audio par l'IA...</p>
+                </div>
+              )}
+            </div>
+
+            {hasResult && (
+              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div className="bg-slate-900 text-white p-6 flex justify-between items-center">
+                  <div>
+                    <h2 className="text-xl font-bold">{resultData.title}</h2>
+                    <p className="text-xs text-slate-400 mt-1">{resultData.date} • {resultData.duration}</p>
+                  </div>
+                  <div className="flex space-x-2">
+                    <button onClick={exportToPDF} className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2 rounded-lg">PDF</button>
+                    <button onClick={exportToTXT} className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-4 py-2 rounded-lg border border-slate-700">TXT</button>
+                  </div>
+                </div>
+
+                <div className="flex border-b border-slate-200 bg-slate-50 px-6 pt-3 space-x-6">
+                  <button onClick={() => setActiveTab('summary')} className={`pb-3 text-sm font-semibold border-b-2 ${activeTab === 'summary' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500'}`}>1. Résumé Exécutif</button>
+                  <button onClick={() => setActiveTab('actions')} className={`pb-3 text-sm font-semibold border-b-2 ${activeTab === 'actions' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500'}`}>2. Plan d'Action</button>
+                  <button onClick={() => setActiveTab('crm')} className={`pb-3 text-sm font-semibold border-b-2 ${activeTab === 'crm' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500'}`}>3. Note CRM</button>
+                </div>
+
+                <div className="p-6">
+                  {activeTab === 'summary' && (
+                    <div className="p-4 bg-blue-50 border-l-4 border-blue-600 rounded-r-lg text-sm text-blue-900 leading-relaxed font-medium">
+                      {resultData.summary}
+                    </div>
+                  )}
+
+                  {activeTab === 'actions' && (
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-400 text-xs font-bold uppercase">
+                          <th className="py-2">Tâche</th>
+                          <th className="py-2">Responsable</th>
+                          <th className="py-2">Priorité</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {resultData.actionItems.map(item => (
+                          <tr key={item.id}>
+                            <td className="py-3 font-medium text-slate-800">{item.task}</td>
+                            <td className="py-3 text-slate-600">{item.assignee}</td>
+                            <td className="py-3"><span className="bg-red-100 text-red-700 text-xs font-bold px-2 py-1 rounded">{item.priority}</span></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+
+                  {activeTab === 'crm' && (
+                    <pre className="bg-slate-900 text-slate-200 p-4 rounded-xl text-xs font-mono whitespace-pre-wrap">{resultData.crmNote}</pre>
+                  )}
+                </div>
+
+                <div className="bg-slate-50 border-t border-slate-200 p-6">
+                  <h4 className="text-xs font-bold uppercase text-slate-500 mb-3">Envoyer le compte-rendu par email</h4>
+                  <form onSubmit={handleSendEmail} className="flex gap-3">
+                    <input type="email" placeholder="adresse@entreprise.com" value={emailInput} onChange={e => setEmailInput(e.target.value)} required className="flex-1 px-4 py-2 border rounded-xl text-sm" />
+                    <button type="submit" className="bg-blue-600 text-white px-5 py-2 rounded-xl text-sm font-medium">{emailStatus === 'sending' ? 'Envoi...' : 'Envoyer'}</button>
+                  </form>
+                  {emailStatus === 'success' && <p className="mt-2 text-xs font-semibold text-emerald-600">✓ Compte-rendu envoyé avec succès !</p>}
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<BrieflyAIApp />);
+  </script>
+</body>
+</html>
